@@ -1,0 +1,53 @@
+ // ============================================================================
+// MODULO: uROM (Memoria ROM de Micro-Control)
+// ============================================================================
+module urom (
+    input wire [5:0] uaddr,     // Direccion del Micro-PC
+    output reg [31:0] uword     // Palabra de micro-control
+);
+
+    always @(*) begin
+        case(uaddr)
+            // ==========================================
+            // CICLO DE FETCH (Estados 00, 01, 02)
+            // ==========================================
+            // Paso 0: Poner PC en el MAR. 
+            // uBranch=0, uPC_next=01, mar_en=1
+            6'h00: uword = {1'b0, 6'h01, 3'b000, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 17'd0}; 
+            
+            // Paso 1: Leer de RAM y guardar en Instruction Register (IR). 
+            // uBranch=0, uPC_next=02, ir_en=1
+            6'h01: uword = {1'b0, 6'h02, 3'b000, 1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 17'd0}; 
+            
+            // Paso 2: DECODE. Salta a la direccion basada en el Opcode.
+            // uBranch=1 -> Avisa al uPC que debe saltar usando el Opcode
+            6'h02: uword = {1'b1, 6'h00, 3'b000, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 17'd0}; 
+
+            // ==========================================
+            // MICRO-RUTINA: ADD ACC, A (Opcode 0E)
+            // Asumimos que esta rutina empieza en la direccion 0x10
+            // ==========================================
+            // Paso 1: ALU hace suma (selop=001), guarda flags (enaf=1), guarda en ACC (bank_wr_en=1)
+            // Retorna al Fetch (uPC_next = 00)
+            6'h10: uword = {1'b0, 6'h00, 3'b001, 1'b1, 1'b0, 1'b0, 1'b0, 1'b1, 17'd0};
+
+            // ==========================================
+            // MICRO-RUTINA: CPL2 ACC (Opcode 0D)
+            // Empieza en la direccion 0x15
+            // ==========================================
+            // Paso 1: ALU hace complemento (selop=111), guarda flags (enaf=1), guarda en ACC (bank_wr_en=1)
+            // Retorna al Fetch (uPC_next = 00)
+            6'h15: uword = {1'b0, 6'h00, 3'b111, 1'b1, 1'b0, 1'b0, 1'b0, 1'b1, 17'd0};
+
+            // ==========================================
+            // MICRO-RUTINA: HALT (Opcode 1F)
+            // Empieza en 0x3F
+            // ==========================================
+            // Bucle infinito: uBranch=0, uPC_next=3F (Se queda atrapado aqui)
+            6'h3F: uword = {1'b0, 6'h3F, 3'b000, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 17'd0};
+
+            default: uword = 32'd0; // Seguridad
+        endcase
+    end
+
+endmodule

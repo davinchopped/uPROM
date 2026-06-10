@@ -1,0 +1,56 @@
+module pdua_system (
+    input clk, rst,
+    // Señales de Control (En rojo en el diagrama)
+    input bank_wr_en,
+    input [2:0] BusB_addr, BusC_addr,
+    input ir_en, mar_en, mdr_en, mdr_alu_n,
+    input wr_rdn,
+    input enaf,
+    input [2:0] selop,
+    input [1:0] shamt,
+    // Salidas para monitoreo
+    output [4:0] ir_to_cu // Hacia la Unidad de Control
+);
+
+    // Buses internos
+    wire [7:0] BusA, BusB, BusC, BusALU;
+    wire [7:0] AddressBus, BusDataOut, BusDataIn;
+
+    // 1. Instancia de tu ALU
+    alu_pdua my_alu (
+        .clk(clk), .rst(rst), .enaf(enaf),
+        .busA(BusA), .busB(BusB),
+        .selop(selop), .shamt(shamt),
+        .busC(BusALU) // Nota: La salida de la ALU se llama BusALU aquí
+    );
+
+    // 2. Banco de Registros
+    register_bank RB (
+        .clk(clk), .rst(rst), .bank_wr_en(bank_wr_en),
+        .BusB_addr(BusB_addr), .BusC_addr(BusC_addr),
+        .wr_data(BusC), .BusA(BusA), .BusB(BusB)
+    );
+
+    // 3. Registros MAR e IR
+    registro_p_p MAR (.clk(clk), .rst(rst), .en(mar_en), .d(BusC), .q(AddressBus));
+    
+    // El IR suele ser de 5 bits según diagrama para la Unidad de Control
+    wire [7:0] full_ir;
+    registro_p_p IR (.clk(clk), .rst(rst), .en(ir_en), .d(BusC), .q(full_ir));
+    assign ir_to_cu = full_ir[4:0];
+
+    // 4. MDR (Interfaz de Memoria)
+    mdr_unit MDR (
+        .clk(clk), .rst(rst), .mdr_en(mdr_en), .mdr_alu_n(mdr_alu_n),
+        .bus_alu(BusALU), .data_ex_in(BusDataIn),
+        .busC(BusC), .bus_data_out(BusDataOut)
+    );
+
+    // 5. RAM
+    ram_pdua RAM (
+        .clk(clk), .wr_rdn(wr_rdn),
+        .addr(AddressBus), .w_data(BusDataOut),
+        .r_data(BusDataIn)
+    );
+
+endmodule

@@ -1,0 +1,85 @@
+module control_unit (
+    input clk, rst,
+    input [4:0] opcode,  // Viene del registro IR
+    input INT, C, N, Z, P, // Banderas
+    
+    // --- Salidas: Las señales que antes movíamos a mano ---
+    output reg bank_wr_en, ir_en, mar_en, mdr_en, mdr_alu_n, wr_rdn, enaf,
+    output reg [2:0] BusB_addr, BusC_addr, selop,
+    output reg [1:0] shamt
+);
+
+    // Definición de estados
+    localparam FETCH1 = 0, FETCH2 = 1, FETCH3 = 2;
+    localparam DECODE = 3;
+    localparam EXEC_MOV_ACC_CTE = 4;
+    localparam EXEC_CALL_1 = 5, EXEC_CALL_2 = 6, EXEC_CALL_3 = 7, EXEC_CALL_4 = 8;
+    // ... agrega los estados para el resto de tus instrucciones
+    
+    reg [5:0] state, next_state;
+
+    // Lógica secuencial (Avance de estado)
+    always @(posedge clk or posedge rst) begin
+        if (rst) state <= FETCH1; // O a un estado INIT si necesitas configurar el SP primero
+        else     state <= next_state;
+    end
+
+    // Lógica combinacional (Qué hacer en cada estado y a dónde ir después)
+    always @(*) begin
+        // Valores por defecto (todo apagado) para evitar latches
+        bank_wr_en=0; ir_en=0; mar_en=0; mdr_en=0; mdr_alu_n=0; wr_rdn=0; enaf=0;
+        BusB_addr=3'b000; BusC_addr=3'b000; selop=3'b000; shamt=2'b00;
+        next_state = state; // Por defecto se queda en el mismo estado
+
+        case (state)
+            // ==========================================
+            // CICLO FETCH             // ==========================================
+            FETCH1: begin
+                // MAR <- PC
+                BusC_addr = 3'b000; // PC es el registro 0
+                mar_en = 1;
+                next_state = FETCH2;
+            end
+            FETCH2: begin
+                // MDR <- RAM
+                mdr_alu_n = 1;
+                mdr_en = 1;
+                next_state = FETCH3;
+            end
+            FETCH3: begin
+                // IR <- MDR y PC <- PC + 1
+                ir_en = 1;
+                BusB_addr = 3'b000; // Seleccionamos PC para sumarle 1
+                selop = 3'b110;     // Operación B + 1
+                bank_wr_en = 1;
+                BusC_addr = 3'b000; // Guardamos en PC
+                next_state = DECODE;
+            end
+
+            // ==========================================
+            // CICLO DECODE
+            // ==========================================
+            DECODE: begin
+                case (opcode)
+                    5'h01: next_state = EXEC_MOV_ACC_CTE; // Supongamos que 01 es MOV
+                    5'h09: next_state = EXEC_CALL_1;      // Supongamos que 09 es CALL
+                    // ... mapea todos tus opcodes a su primer estado de ejecución
+                    default: next_state = FETCH1; // Si no reconoce, vuelve a empezar
+                endcase
+            end
+
+            // ==========================================
+            // EJECUCIÓN: MOV ACC, CTE
+            // ==========================================
+            EXEC_MOV_ACC_CTE: begin
+                BusB_addr = 3'b110; // CTE1
+                BusC_addr = 3'b111; // ACC
+                selop = 3'b000;     // Pasa derecho
+                bank_wr_en = 1;
+                next_state = FETCH1; // ¡Terminó! Vuelve al inicio
+            end
+
+            // (Aquí defines los estados para CALL, RET, ADD, etc.)
+        endcase
+    end
+endmodule

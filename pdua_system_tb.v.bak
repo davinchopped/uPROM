@@ -1,0 +1,84 @@
+`timescale 1ns/1ps
+
+module pdua_system_tb();
+    // Señales de Control (Inputs del DUT)
+    reg clk, rst;
+    reg bank_wr_en, ir_en, mar_en, mdr_en, mdr_alu_n, wr_rdn, enaf;
+    reg [2:0] BusB_addr, BusC_addr, selop;
+    reg [1:0] shamt;
+
+    // Salidas de Monitoreo (Outputs del DUT)
+    wire [4:0] ir_to_cu;
+    wire [7:0] AddressBus, BusDataOut, monitor_busC;
+    wire C, N, Z, P;
+
+    // Instancia del Sistema Completo PDUA
+    pdua_system DUT (
+        .clk(clk), .rst(rst),
+        .bank_wr_en(bank_wr_en), .BusB_addr(BusB_addr), .BusC_addr(BusC_addr),
+        .ir_en(ir_en), .mar_en(mar_en), .mdr_en(mdr_en), .mdr_alu_n(mdr_alu_n),
+        .wr_rdn(wr_rdn), .enaf(enaf), .selop(selop), .shamt(shamt),
+        .ir_to_cu(ir_to_cu), .AddressBus(AddressBus), .BusDataOut(BusDataOut), 
+        .monitor_busC(monitor_busC), .C(C), .N(N), .Z(Z), .P(P)
+    );
+
+    // Generador de Reloj (Ciclo de 10ns)
+    always #5 clk = ~clk;
+
+    initial begin
+        // --- FASE 0: INICIALIZACIÓN ---
+        clk = 0; rst = 1;
+        {bank_wr_en, ir_en, mar_en, mdr_en, mdr_alu_n, wr_rdn, enaf} = 0;
+        {BusB_addr, BusC_addr, selop, shamt} = 0;
+        
+        #15 rst = 0; // Liberar reset tras el primer flanco
+
+        // --- FASE 1: FETCH INSTRUCTION (Traer dato de RAM al IR) ---
+        // Objetivo: Leer dirección 0 de RAM (que tiene 'A5' según tu archivo)
+        #10;
+        mar_en = 1; BusB_addr = 3'd0; selop = 3'b000; // PC (0) -> ALU -> BusC -> MAR
+        #10;
+        mar_en = 0; wr_rdn = 0; mdr_en = 1; mdr_alu_n = 1; // RAM -> BusDataIn -> MDR
+        #10;
+        mdr_en = 0; ir_en = 1; // MDR (A5) -> BusC -> IR
+        #10;
+        ir_en = 0; // Estado: IR contiene 0xA5. ir_to_cu debe mostrar 5 bits.
+
+        // --- FASE 2: MOV ACC, CTE (Cargar constante en ACC) ---
+        // Objetivo: Tomar CTE1 (0xFF) y guardarlo en el Acumulador
+        #10;
+        selop = 3'b000; BusB_addr = 3'd6; // CTE1 -> ALU -> BusALU
+        mdr_alu_n = 0; bank_wr_en = 1; BusC_addr = 3'd7; // BusALU -> BusC -> ACC
+        #10;
+        bank_wr_en = 0; // Estado: ACC ahora tiene 0xFF.
+
+        // --- FASE 3: OPERACIÓN ALU - ADD ACC, A ---
+        // Objetivo: Sumar ACC (0xFF) con Registro A (0x00)
+        #10;
+        selop = 3'b101; BusB_addr = 3'd3; enaf = 1; // ACC + A -> PU -> BusALU
+        bank_wr_en = 1; BusC_addr = 3'd7; // Guardar resultado en ACC
+        #10;
+        bank_wr_en = 0; enaf = 0; // Estado: ACC=0xFF, C=1 (Carry activo por desborde).
+
+        // --- FASE 4: OPERACIÓN ALU - INC ACC (B + 1) ---
+        // Objetivo: Incrementar el valor del Acumulador
+        #10;
+        selop = 3'b110; BusB_addr = 3'd7; enaf = 1; // ACC + 1 -> PU
+        bank_wr_en = 1; BusC_addr = 3'd7;
+        #10;
+        bank_wr_en = 0; enaf = 0; // Estado: ACC=0x00, Z=1 (Zero activo).
+
+        // --- FASE 5: MOV [DPTR], ACC (Escritura en RAM) ---
+        // Objetivo: Guardar el valor del ACC (0x00) en la dirección apuntada por DPTR (0)
+        #10;
+        mar_en = 1; BusB_addr = 3'd2; selop = 3'b000; // DPTR -> MAR
+        #10;
+        mar_en = 0; mdr_en = 1; BusB_addr = 3'd7; // ACC -> MDR (Dato a escribir)
+        #10;
+        mdr_en = 0; wr_rdn = 1; // Habilitar escritura en RAM
+        #10;
+        wr_rdn = 0; // Estado: Dirección 0 de la RAM ahora tiene 0x00 (sobreescrito).
+
+        #20 $stop;
+    end
+endmodule

@@ -1,0 +1,27 @@
+module register_bank (
+    input clk,
+    input rst,
+    input bank_wr_en,
+    input [2:0] BusB_addr, // Selector para BusB
+    input [2:0] BusC_addr, // Selector para escritura y BusA (según diagrama)
+    input [7:0] wr_data,   // Viene de BusC
+    output [7:0] BusA,
+    output [7:0] BusB
+);
+    reg [7:0] registers [7:0];
+    
+    // Escritura sincrónica
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Inicialización de registros (PC, SP, DPTR, A, AVI, Temp, Cte1, ACC)
+            registers[0] <= 8'h00; // Por ejemplo, PC
+            // ... inicializar el resto si es necesario
+        end else if (bank_wr_en) begin
+            registers[BusC_addr] <= wr_data;
+        end
+    end
+
+    // Lectura combinacional (Asignación de buses)
+    assign BusA = registers[7]; // En el diagrama, ACC (reg 7) suele ir fijo a BusA
+    assign BusB = registers[BusB_addr];
+endmodule

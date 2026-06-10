@@ -1,0 +1,33 @@
+module flag_register (
+    input clk,          // Señal de reloj
+    input rst,          // Reset (para reiniciar las banderas a 0)
+    input enaf,         // Enable Flags: 1 = Guarda las banderas, 0 = Las mantiene igual
+    input C_in,         // Bandera Carry que viene de la Processing Unit
+    input N_in,         // Bandera Negative que viene de la Processing Unit
+    input Z_in,         // Bandera Zero que viene de la Processing Unit
+    input P_in,         // Bandera Parity que viene de la Processing Unit
+    output reg C,       // Carry guardado
+    output reg N,       // Negative guardado
+    output reg Z,       // Zero guardado
+    output reg P        // Parity guardado
+);
+
+    // Este bloque reacciona solo a los flancos de subida del reloj o del reset
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Si el reset está en 1, borramos todas las banderas
+            C <= 1'b0;
+            N <= 1'b0;
+            Z <= 1'b0;
+            P <= 1'b0;
+        end else if (enaf) begin
+            // Si enaf está en 1, capturamos los valores que vienen de la unidad de proceso
+            C <= C_in;
+            N <= N_in;
+            Z <= Z_in;
+            P <= P_in;
+        end
+        // Si enaf es 0, no entra al 'if', por lo que los 'reg' mantienen su valor actual (memoria).
+    end
+
+endmodule

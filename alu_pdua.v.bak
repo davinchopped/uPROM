@@ -1,0 +1,55 @@
+module alu_pdua (
+    input clk,              // Reloj para el registro de banderas
+    input rst,              // Reset para el registro de banderas
+    input [7:0] busA,       // Entrada A (8 bits)
+    input [7:0] busB,       // Entrada B (8 bits)
+    input [2:0] selop,      // Selector de operación de la Processing Unit
+    input [1:0] shamt,      // Cantidad de desplazamiento para la Shift Unit
+    output [7:0] busC,      // Salida final del sistema
+    output [3:0] flags      // Vector de banderas {C, N, Z, P}
+);
+
+    // Cables internos para interconectar los bloques
+    wire [7:0] internal_res; // Salida de Processing Unit -> Entrada de Shift Unit y Flags
+    wire w_C, w_N, w_Z, w_P; // Banderas crudas (combinacionales) de la Processing Unit
+    wire reg_C, reg_N, reg_Z, reg_P; // Banderas almacenadas en el registro
+
+    // 1. Instancia de la Processing Unit (Unidad de Procesamiento)
+    processing_unit PU (
+        .busA(busA),
+        .busB(busB),
+        .selop(selop),
+        .res(internal_res), // El resultado va al Shift Unit y al Registro de Banderas
+        .C(w_C),
+        .N(w_N),
+        .Z(w_Z),
+        .P(w_P)
+    );
+
+    // 2. Instancia del Flag Register (Registro de Banderas)
+    // Nota: Se activa 'enaf' permanentemente en 1 para capturar en cada ciclo.
+    flag_register FR (
+        .clk(clk),
+        .rst(rst),
+        .enaf(1'b1), 
+        .C_in(w_C),
+        .N_in(w_N),
+        .Z_in(w_Z),
+        .P_in(w_P),
+        .C(reg_C),
+        .N(reg_N),
+        .Z(reg_Z),
+        .P(reg_P)
+    );
+
+    // Concatenamos las banderas registradas para la salida final
+    assign flags = {reg_C, reg_N, reg_Z, reg_P};
+
+    // 3. Instancia de la Shift Unit (Unidad de Desplazamiento)
+    shift_unit SU (
+        .dataa(internal_res), // Recibe el resultado de la Processing Unit
+        .shamt(shamt),
+        .dataout(busC)        // Salida final al busC
+    );
+
+endmodule

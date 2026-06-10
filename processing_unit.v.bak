@@ -1,0 +1,111 @@
+// ==========================================
+// 1. Módulo base: Sumador Completo de 1 bit
+// ==========================================
+module full_adder (
+    input a, 
+    input b, 
+    input cin,
+    output s, 
+    output cout
+);
+    // Lógica de compuertas pura (Igual a tu código VHDL)
+    assign s = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (a & cin);
+endmodule
+
+// ==========================================
+// 2. Módulo Aritmético: Sumador/Restador 8 bits
+// ==========================================
+module add_sub_8bit (
+    input [7:0] a,
+    input [7:0] b,
+    input sub,         // 0 para Sumar, 1 para Restar
+    output [7:0] s,
+    output cout
+);
+    wire [7:0] b_xor;  // Cable para aplicar complemento a 1 si es resta
+    wire [8:0] c;      // Cables de acarreo (carry) internos
+
+    // El acarreo inicial es la señal 'sub' (Para hacer el complemento a 2 en la resta)
+    assign c[0] = sub;
+
+    // Generación de los 8 sumadores en cascada (Ripple Carry)
+    genvar i;
+    generate
+        for (i = 0; i < 8; i = i + 1) begin : fa_loop
+            // Si sub=1, invierte b[i]. Si sub=0, lo deja igual.
+            assign b_xor[i] = b[i] ^ sub; 
+            
+            // Instancia del sumador de 1 bit
+            full_adder fa (
+                .a(a[i]),
+                .b(b_xor[i]),
+                .cin(c[i]),
+                .s(s[i]),
+                .cout(c[i+1])
+            );
+        end
+    endgenerate
+
+    // El carry de salida es el último cable de la cadena
+    assign cout = c[8];
+endmodule
+
+// ==========================================
+// 3. Módulo Principal: Processing Unit
+// ==========================================
+module processing_unit (
+    input [7:0] busA,
+    input [7:0] busB,
+    input [2:0] selop,
+    output reg [7:0] res, // 'reg' porque recibe su valor en un always (MUX)
+    output reg C,         // Bandera de Carry
+    output N,             // Bandera de Negativo
+    output Z,             // Bandera de Cero
+    output P              // Bandera de Paridad
+);
+
+    // Cables para los resultados de cada bloque de hardware independiente
+    wire [7:0] res_add_sub;
+    wire cout_add_sub;
+    
+    wire [7:0] res_and = busA & busB;
+    wire [7:0] res_or  = busA | busB;
+    wire [7:0] res_xor = busA ^ busB;
+    wire [7:0] res_not = ~busA;
+
+    // Lógica de control para el bloque Add/Sub: 
+    // Si selop es 001 (Resta), enviamos un '1' al cable de control 'is_sub'
+    wire is_sub = (selop == 3'b001);
+
+    // Instancia del bloque aritmético (Figura 8)
+    add_sub_8bit adder_subber (
+        .a(busA),
+        .b(busB),
+        .sub(is_sub),
+        .s(res_add_sub),
+        .cout(cout_add_sub)
+    );
+
+    // MUX 8 a 1: Selecciona qué cable pasa a la salida según 'selop'
+    always @(*) begin
+        C = 1'b0; // Apagamos el carry por defecto para operaciones lógicas
+        case (selop)
+            3'b000: begin res = res_add_sub; C = cout_add_sub; end // SUMA
+            3'b001: begin res = res_add_sub; C = cout_add_sub; end // RESTA
+            3'b010: res = res_and;                                 // AND
+            3'b011: res = res_or;                                  // OR
+            3'b100: res = res_xor;                                 // XOR
+            3'b101: res = res_not;                                 // NOT A
+            3'b110: res = busA;                                    // PASS A
+            3'b111: res = busB;                                    // PASS B
+            default: res = 8'h00;
+        endcase
+    end
+
+    // Cálculo combinacional de las banderas (concurrente)
+    assign N = res[7];
+    assign Z = (res == 8'h00);
+    assign P = ~^res;
+
+endmodule

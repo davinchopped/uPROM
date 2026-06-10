@@ -1,0 +1,172 @@
+// ==========================================
+// PROGRAMA DE BOOTH - RAM_INIT.TXT (-4 x -3)
+// ==========================================
+
+// --- VARIABLES ---
+@F0 FC    // M = -4 (0xFC en C2)
+@F1 FD    // Q = -3 (0xFD en C2)
+@F2 00    // A_reg = 0
+@F3 00    // Q_menos1 = 0
+@F4 08    // count = 8
+
+// --- CODIGO (PC arranca en @01) ---
+
+// eval_q0: bit0 de Q
+@01 01    // MOV ACC, CTE
+@02 F1    // dir de Q
+@03 02    // MOV DPTR, ACC
+@04 03    // MOV ACC, [DPTR]
+@05 07    // ANDI ACC, CTE
+@06 01    // mascara 0x01
+@07 05    // MOV A, ACC        (A = bit0_Q)
+
+// eval_xor: Q_menos1 XOR bit0_Q
+@08 01    // MOV ACC, CTE
+@09 F3    // dir de Q_menos1
+@0A 02    // MOV DPTR, ACC
+@0B 03    // MOV ACC, [DPTR]
+@0C 08    // XOR ACC, A
+@0D 09    // JZ shft_qm1
+@0E 27    // dest: @27
+
+// tst_qm1: si bit0_Q==0 → suma, si ==1 → resta
+@0F 06    // MOV ACC, A        (enaf=1 → Z se actualiza)
+@10 09    // JZ est_suma
+@11 1E    // dest: @1E
+
+// est_resta: A_reg = A_reg - M
+@12 0B    // CALL ld_Areg
+@13 6D    // dest: @6D  
+@14 01    // MOV ACC, CTE
+@15 F0    // dir de M
+@16 02    // MOV DPTR, ACC
+@17 03    // MOV ACC, [DPTR]
+@18 0D    // CPL2 ACC
+@19 0E    // ADD ACC, A
+@1A 0B    // CALL sv_Areg
+@1B 72    // dest: @72  
+@1C 0A    // JMP shft_qm1
+@1D 27    // dest: @27
+
+// est_suma: A_reg = A_reg + M
+@1E 0B    // CALL ld_Areg
+@1F 6D    // dest: @6D  
+@20 01    // MOV ACC, CTE
+@21 F0    // dir de M
+@22 02    // MOV DPTR, ACC
+@23 03    // MOV ACC, [DPTR]
+@24 0E    // ADD ACC, A
+@25 0B    // CALL sv_Areg
+@26 72    // dest: @72  
+
+// shft_qm1: Q_menos1 = bit0_Q
+@27 01    // MOV ACC, CTE
+@28 F1    // dir de Q
+@29 02    // MOV DPTR, ACC
+@2A 03    // MOV ACC, [DPTR]
+@2B 07    // ANDI ACC, CTE
+@2C 01    // mascara 0x01
+@2D 05    // MOV A, ACC
+
+// str_qm1: guarda Q_menos1 en RAM
+@2E 01    // MOV ACC, CTE
+@2F F3    // dir de Q_menos1
+@30 02    // MOV DPTR, ACC
+@31 06    // MOV ACC, A
+@32 04    // MOV [DPTR], ACC
+
+// eval_lsbA: bit0 de A_reg decide bit que entra en Q
+@33 0B    // CALL ld_Areg
+@34 6D    // dest: @6D  
+@35 06    // MOV ACC, A
+@36 07    // ANDI ACC, CTE
+@37 01    // mascara 0x01
+@38 09    // JZ shft_q0
+@39 43    // dest: @43
+
+// shft_q1: Q>>1 con bit7=1
+@3A 01    // MOV ACC, CTE
+@3B F1    // dir de Q
+@3C 02    // MOV DPTR, ACC
+@3D 03    // MOV ACC, [DPTR]
+@3E 0F    // SLR ACC
+@3F 10    // ADDI ACC, CTE
+@40 80    // operando: 0x80
+@41 0A    // JMP str_q
+@42 48    // dest: @48
+
+// shft_q0: Q>>1 con bit7=0
+@43 01    // MOV ACC, CTE
+@44 F1    // dir de Q
+@45 02    // MOV DPTR, ACC
+@46 03    // MOV ACC, [DPTR]
+@47 0F    // SLR ACC
+
+// str_q: guarda Q
+@48 05    // MOV A, ACC
+@49 01    // MOV ACC, CTE
+@4A F1    // dir de Q
+@4B 02    // MOV DPTR, ACC
+@4C 06    // MOV ACC, A
+@4D 04    // MOV [DPTR], ACC
+
+// ===============================================================
+// shft_Asgn: desplazamiento aritmético de A_reg
+// ===============================================================
+@4E 01    // MOV ACC, CTE
+@4F F2    // dir de A_reg
+@50 02    // MOV DPTR, ACC
+@51 03    // MOV ACC, [DPTR]      
+@52 07    // ANDI ACC, CTE
+@53 80    // mascara 0x80         
+@54 05    // MOV A, ACC           
+@55 01    // MOV ACC, CTE
+@56 F2    // dir de A_reg
+@57 02    // MOV DPTR, ACC
+@58 03    // MOV ACC, [DPTR]      
+@59 0F    // SLR ACC              
+@5A 12    // OR ACC, A            
+@5B 04    // MOV [DPTR], ACC      
+
+// updt_cnt: count = count - 1
+@5C 01    // MOV ACC, CTE
+@5D F4    // dir de count
+@5E 02    // MOV DPTR, ACC
+@5F 03    // MOV ACC, [DPTR]
+@60 10    // ADDI ACC, CTE
+@61 FF    // operando: -1
+@62 09    // JZ end_prg
+@63 6C    // dest: @6C 
+
+// str_cnt: guarda count y repite
+@64 05    // MOV A, ACC
+@65 01    // MOV ACC, CTE
+@66 F4    // dir de count
+@67 02    // MOV DPTR, ACC
+@68 06    // MOV ACC, A
+@69 04    // MOV [DPTR], ACC
+@6A 0A    // JMP eval_q0
+@6B 01    // dest: @01
+
+// end_prg:
+@6C 1F    // HALT
+
+// ==========================================
+// SUBRUTINAS
+// ==========================================
+
+// ld_Areg: A_reg (RAM) → registro A
+@6D 01    // MOV ACC, CTE
+@6E F2    // dir de A_reg
+@6F 02    // MOV DPTR, ACC
+@70 13    // MOV A, [DPTR]
+@71 0C    // RET
+
+// sv_Areg: ACC → A_reg (RAM)
+@72 05    // MOV A, ACC
+@73 01    // MOV ACC, CTE
+@74 F2    // dir de A_reg
+@75 02    // MOV DPTR, ACC
+@76 06    // MOV ACC, A
+@77 04    // MOV [DPTR], ACC
+@78 0C    // RET

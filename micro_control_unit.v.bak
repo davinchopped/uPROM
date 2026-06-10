@@ -1,0 +1,61 @@
+// ============================================================================
+// MODULO: Unidad de Control Microprogramada (Reemplazo de la FSM)
+// ============================================================================
+module micro_control_unit (
+    input wire clk,
+    input wire rst,
+    input wire [4:0] opcode,      // Viene del Instruction Register (IR)
+    input wire Z, N, C,           // Banderas de la ALU
+    
+    // ---- SEÑALES DE SALIDA HACIA EL DATAPATH ----
+    output wire mar_en,
+    output wire wr_rdn,
+    output wire [2:0] selop,
+    output wire enaf,
+    output wire bank_wr_en,
+    output wire ir_en
+    // NOTA: Aqui debes agregar cualquier otra señal que tuviera tu control_unit original
+    // (ej. mdr_out_en, acc_in_en, etc.) y mapearlas al uword abajo.
+);
+
+    reg [5:0] upc;               // Micro Program Counter
+    wire [31:0] uword;           // Palabra leida de la uROM
+
+    // Instancia de la uROM
+    urom mi_rom_de_control (
+        .uaddr(upc),
+        .uword(uword)
+    );
+
+    // ---- MAPEO DE BITS A CABLES FISICOS ----
+    wire u_branch     = uword[31];
+    wire [5:0] upc_nxt = uword[30:25];
+    
+    assign selop      = uword[24:22];
+    assign enaf       = uword[21];
+    assign mar_en     = uword[20];
+    assign wr_rdn     = uword[19];
+    assign ir_en      = uword[18];
+    assign bank_wr_en = uword[17];
+
+    // ---- SECUENCIADOR DEL MICRO-PC ----
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            upc <= 6'h00; // Al reiniciar, ve al Fetch
+        end else begin
+            if (u_branch == 1'b1) begin
+                // Fase de DECODE: El Opcode decide a que rutina saltamos
+                case (opcode)
+                    5'h0E:   upc <= 6'h10; // ADD salta a 0x10
+                    5'h0D:   upc <= 6'h15; // CPL2 salta a 0x15
+                    5'h1F:   upc <= 6'h3F; // HALT salta a 0x3F
+                    default: upc <= 6'h00; // Por defecto vuelve al Fetch
+                endcase
+            end else begin
+                // Si no es un branch, simplemente avanza al siguiente paso dictado por la ROM
+                upc <= upc_nxt;
+            end
+        end
+    end
+
+endmodule
